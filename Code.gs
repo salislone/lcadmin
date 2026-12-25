@@ -3,7 +3,7 @@
    save, run authorize(), grant the requested permissions, then deploy as a web app:
    Execute as: Me; Who has access: Anyone. Save the /exec URL in admin.html.
    For later code changes, deploy a new version of the existing deployment. */
-const ADMIN_EMAIL = "lonesalis4@gmail.com";
+const ADMIN_EMAIL = "salislone4@gmail.com";
 const CLIENT_ID = "317204988789-vsh6i5hpuhkf7cgddthsuqs4tuvtq0g0.apps.googleusercontent.com";
 const SPREADSHEET_PROPERTY = "SPREADSHEET_ID";
 const FORM_PAYMENTS_SHEET_ID = "1z2oh4VZC_JlcGIUp0AI_p6OIsRfTaCous-4kEFL_s8o";

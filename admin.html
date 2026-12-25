@@ -27,7 +27,7 @@ label{font-size:.75rem;font-weight:700;color:#6b6475;display:block;margin-top:6p
 @page{margin:10mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{body>*:not(#iv){display:none!important}#iv .no{display:none}#iv{position:static;padding:0}}
 </style></head><body>
-<div id="lock" style="max-width:380px;margin:8vh auto;padding:18px;text-align:center"><div class="card"><h2 style="font-family:Georgia,serif;color:var(--c)">Lone Crafts Admin</h2><p style="margin:8px 0 14px;color:#6b6475">Sign in with the owner Google account</p><div id="gbtn" style="display:flex;justify-content:center"></div><button id="oauthSignIn" class="o" style="width:280px;margin-top:10px" hidden>Choose Google account</button><p id="signinStatus" style="font-size:.82rem;color:#6b6475;margin-top:10px">Loading Google sign-in…</p><p id="err" style="color:var(--r);margin-top:10px"></p></div></div>
+<div id="lock" style="max-width:380px;margin:8vh auto;padding:18px;text-align:center"><div class="card"><h2 style="font-family:Georgia,serif;color:var(--c)">Lone Crafts Admin</h2><p style="margin:8px 0 14px;color:#6b6475">Sign in with the owner Google account</p><div id="gbtn" style="display:flex;justify-content:center"></div><button id="oauthSignIn" class="o" style="width:280px;margin-top:10px" hidden>Choose Google account</button><p id="signinStatus" style="font-size:.82rem;color:#6b6475;margin-top:10px">Loading Google sign-in…</p><p id="originInfo" style="font-size:.72rem;color:#6b6475;margin-top:8px"></p><p id="err" style="color:var(--r);margin-top:10px"></p></div></div>
 <div id="app" hidden>
 <header><b>Lone Crafts Admin</b><span><small id="sync" style="cursor:pointer;margin-right:8px"></small><button class="o sm" id="out">Sign out</button></span></header><nav id="nav"></nav>
 <main>
@@ -56,7 +56,7 @@ label{font-size:.75rem;font-weight:700;color:#6b6475;display:block;margin-top:6p
 <div class="toast" id="toast"></div>
 <script>
 /* ===== SETTINGS ===== */
-const CFG={API:"https://script.google.com/macros/s/AKfycbznFP7qLMzL-hkGGmPjEpHKcFa4sJsWH7g1iso30P0eLuJ_twXLfEgCtpfg9oqusrkm/exec",GOOGLE_CLIENT_ID:"317204988789-vsh6i5hpuhkf7cgddthsuqs4tuvtq0g0.apps.googleusercontent.com",ADMIN_EMAIL:"lonesalis4@gmail.com",PRODUCT_FORM:"https://forms.gle/2zDtkswPH1f8fDqz5",
+const CFG={API:"https://script.google.com/macros/s/AKfycbznFP7qLMzL-hkGGmPjEpHKcFa4sJsWH7g1iso30P0eLuJ_twXLfEgCtpfg9oqusrkm/exec",GOOGLE_CLIENT_ID:"317204988789-vsh6i5hpuhkf7cgddthsuqs4tuvtq0g0.apps.googleusercontent.com",ADMIN_EMAIL:"salislone4@gmail.com",PRODUCT_FORM:"https://forms.gle/2zDtkswPH1f8fDqz5",
 PRODUCTS_CSV:"https://docs.google.com/spreadsheets/d/e/2PACX-1vR-JzRVAFn6o-3a1jyLlQV2az4yY2cOYSN8XH9ofBq0rkT2YQzS249HcTIUn6KN19mQSTvr_UkFHfJt/pub?output=csv"};
 /* ==================== */
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -92,11 +92,14 @@ $("#oauthSignIn").onclick=oauthLogin;
 const gs=document.createElement("script");gs.src="https://accounts.google.com/gsi/client";
 gs.onload=()=>{
   if(!window.google?.accounts){signInError("Google sign-in did not initialize.");return}
-  google.accounts.id.initialize({client_id:CFG.GOOGLE_CLIENT_ID,callback:r=>login(r.credential),auto_select:false,cancel_on_tap_outside:false,itp_support:true,use_fedcm_for_prompt:true});
-  google.accounts.id.renderButton($("#gbtn"),{type:"standard",theme:"filled_blue",size:"large",text:"signin_with",shape:"pill",width:280});
-  $("#oauthSignIn").hidden=false;
-  $("#signinStatus").textContent="Use the button or choose a Google account.";
-  oauthClient=google.accounts.oauth2.initTokenClient({client_id:CFG.GOOGLE_CLIENT_ID,scope:"openid email profile",callback:async r=>{
+  const pageOrigin=location.origin==="null"?"file/local page":location.origin;
+  $("#originInfo").textContent="Google must allow this page origin: "+pageOrigin;
+  try{
+    google.accounts.id.initialize({client_id:CFG.GOOGLE_CLIENT_ID,callback:r=>login(r.credential),auto_select:false,cancel_on_tap_outside:false,itp_support:true,use_fedcm_for_prompt:true});
+    google.accounts.id.renderButton($("#gbtn"),{type:"standard",theme:"filled_blue",size:"large",text:"signin_with",shape:"pill",width:280});
+    $("#oauthSignIn").hidden=false;
+    $("#signinStatus").textContent="Use the button or choose a Google account.";
+    oauthClient=google.accounts.oauth2.initTokenClient({client_id:CFG.GOOGLE_CLIENT_ID,scope:"openid email profile",callback:async r=>{
     if(r.error){$("#oauthSignIn").disabled=false;signInError("Google sign-in failed: "+(r.error_description||r.error));return}
     try{
       const response=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+r.access_token}});
@@ -105,8 +108,9 @@ gs.onload=()=>{
       if(String(profile.email||"").toLowerCase()!==CFG.ADMIN_EMAIL.toLowerCase()){signInError("This Google account is not allowed. Sign in with "+CFG.ADMIN_EMAIL+".");return}
       startSession(r.access_token,"access",{email:profile.email,exp:Math.floor(Date.now()/1000)+(Number(r.expires_in)||3600)});
     }catch(e){$("#oauthSignIn").disabled=false;signInError(e.message||"Google sign-in failed.");}
-  }});
-  try{google.accounts.id.prompt()}catch(e){}
+    }});
+    try{google.accounts.id.prompt()}catch(e){}
+  }catch(e){signInError("Google OAuth configuration error: "+(e.message||e)+". Add "+pageOrigin+" as an Authorized JavaScript origin for this OAuth client.");}
 };
 gs.onerror=()=>{signInError("Could not load Google sign-in. Check your connection, browser privacy settings, and that this page is allowed to contact accounts.google.com.");};document.head.appendChild(gs);
 $("#out").onclick=()=>{sessionStorage.clear();try{google.accounts.id.disableAutoSelect()}catch(e){}location.reload()};
