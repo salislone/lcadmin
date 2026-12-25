@@ -35,16 +35,39 @@ function ensureSheet_(ss, name, headers) {
 }
 
 function authed(key) {
-  if (typeof key !== "string" || key.indexOf("g:") !== 0) return false;
-  const token = key.slice(2);
+  if (typeof key !== "string" || (key.indexOf("g:") !== 0 && key.indexOf("at:") !== 0)) return false;
+  const accessToken = key.indexOf("at:") === 0;
+  const token = key.slice(accessToken ? 3 : 2);
   const cache = CacheService.getScriptCache();
   const hash = "a" + Utilities.base64Encode(
     Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token)
   );
   if (cache.get(hash)) return true;
 
+  if (accessToken) {
+    const tokenResponse = UrlFetchApp.fetch(
+      "https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(token),
+      { muteHttpExceptions: true }
+    );
+    if (tokenResponse.getResponseCode() !== 200) return false;
+    const claims = JSON.parse(tokenResponse.getContentText());
+    const remaining = Number(claims.expires_in);
+    const userResponse = UrlFetchApp.fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      muteHttpExceptions: true,
+      headers: { Authorization: "Bearer " + token }
+    });
+    if (userResponse.getResponseCode() !== 200) return false;
+    const user = JSON.parse(userResponse.getContentText());
+    const valid = String(user.email || "").toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+      (user.email_verified === true || String(user.email_verified) === "true") &&
+      remaining > 0;
+    if (valid) cache.put(hash, "1", Math.min(300, Math.max(1, Math.floor(remaining - 30))));
+    return valid;
+  }
+
+  const idToken = token;
   const response = UrlFetchApp.fetch(
-    "https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(token),
+    "https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken),
     { muteHttpExceptions: true }
   );
   if (response.getResponseCode() !== 200) return false;

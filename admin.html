@@ -27,7 +27,7 @@ label{font-size:.75rem;font-weight:700;color:#6b6475;display:block;margin-top:6p
 @page{margin:10mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{body>*:not(#iv){display:none!important}#iv .no{display:none}#iv{position:static;padding:0}}
 </style></head><body>
-<div id="lock" style="max-width:380px;margin:12vh auto;padding:18px;text-align:center"><div class="card"><h2 style="font-family:Georgia,serif;color:var(--c)">Lone Crafts Admin</h2><p style="margin:8px 0 14px;color:#6b6475">Sign in with the owner Google account</p><div id="gbtn" style="display:flex;justify-content:center"></div><p id="err" style="color:var(--r);margin-top:10px"></p></div></div>
+<div id="lock" style="max-width:380px;margin:8vh auto;padding:18px;text-align:center"><div class="card"><h2 style="font-family:Georgia,serif;color:var(--c)">Lone Crafts Admin</h2><p style="margin:8px 0 14px;color:#6b6475">Sign in with the owner Google account</p><div id="gbtn" style="display:flex;justify-content:center"></div><button id="oauthSignIn" class="o" style="width:280px;margin-top:10px" hidden>Choose Google account</button><p id="signinStatus" style="font-size:.82rem;color:#6b6475;margin-top:10px">Loading Google sign-in…</p><p id="err" style="color:var(--r);margin-top:10px"></p></div></div>
 <div id="app" hidden>
 <header><b>Lone Crafts Admin</b><span><small id="sync" style="cursor:pointer;margin-right:8px"></small><button class="o sm" id="out">Sign out</button></span></header><nav id="nav"></nav>
 <main>
@@ -79,12 +79,36 @@ const urls=u=>(u||"").split(/[\s,]+/).filter(x=>/^https?:/.test(x)),did=u=>{cons
 /* backend */
 function jwt(t){try{let p=t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");p+="=".repeat((4-p.length%4)%4);return JSON.parse(atob(p))}catch(e){return{}}}
 async function api(a,d={}){if(!CFG.API)throw new Error("Set CFG.API to your deployed Apps Script /exec URL");if(Date.now()/1000>exp-20){sessionStorage.clear();alert("Session expired. Please sign in with Google again.");location.reload();throw new Error("Session expired")}
-let t;try{const r=await fetch(CFG.API,{method:"POST",body:JSON.stringify({key:"g:"+tok,action:a,...d})});t=await r.text();if(!r.ok)throw new Error("HTTP "+r.status)}catch(e){throw new Error("Cannot reach the backend. Check that the URL ends with /exec and the deployment is accessible to Anyone. "+e.message)}
+let t;const key=(sessionStorage.getItem("lc_t_type")==="access"?"at:":"g:")+tok;try{const r=await fetch(CFG.API,{method:"POST",body:JSON.stringify({key,action:a,...d})});t=await r.text();if(!r.ok)throw new Error("HTTP "+r.status)}catch(e){throw new Error("Cannot reach the backend. Check that the URL ends with /exec and the deployment is accessible to Anyone. "+e.message)}
 let j;try{j=JSON.parse(t)}catch(e){throw new Error("Backend did not return JSON. Run authorize() in Apps Script and deploy a new version.")}
 if(j.error==="Not allowed"){sessionStorage.clear();alert("Not allowed. Sign in with "+CFG.ADMIN_EMAIL);location.reload();throw new Error(j.error)}if(j.error)throw new Error(j.error);return j}
 /* login (Google only) */
-function login(t){const p=jwt(t);if(p.email!==CFG.ADMIN_EMAIL){$("#err").textContent="This Google account is not allowed.";return}tok=t;exp=p.exp;sessionStorage.setItem("lc_t",t);enter()}
-const gs=document.createElement("script");gs.src="https://accounts.google.com/gsi/client";gs.onload=()=>{google.accounts.id.initialize({client_id:CFG.GOOGLE_CLIENT_ID,callback:r=>login(r.credential),auto_select:true});google.accounts.id.renderButton($("#gbtn"),{theme:"filled_blue",size:"large",text:"signin_with"})};gs.onerror=()=>$("#err").textContent="Could not load Google sign-in. Check your internet.";document.head.appendChild(gs);
+function signInError(message){$("#err").textContent=message||"";$("#signinStatus").textContent="Choose an account to continue.";$("#oauthSignIn").disabled=false}
+function startSession(t,type,p){if(String(p.email||"").toLowerCase()!==CFG.ADMIN_EMAIL.toLowerCase()){signInError("This Google account is not allowed. Sign in with "+CFG.ADMIN_EMAIL+".");return false}tok=t;exp=Number(p.exp)||0;sessionStorage.setItem("lc_t",t);sessionStorage.setItem("lc_t_type",type);sessionStorage.setItem("lc_t_exp",String(exp));$("#err").textContent="";$("#signinStatus").textContent="Signing in…";enter();return true}
+function login(t){const p=jwt(t);if(!p.email||!p.exp){signInError("Google did not return a valid sign-in credential.");return}startSession(t,"id",{email:p.email,exp:p.exp})}
+let oauthClient=null;
+async function oauthLogin(){if(!oauthClient){signInError("The Google account chooser is still loading. Please try again.");return}$("#err").textContent="";$("#signinStatus").textContent="Opening Google account chooser…";$("#oauthSignIn").disabled=true;oauthClient.requestAccessToken({prompt:"select_account"})}
+$("#oauthSignIn").onclick=oauthLogin;
+const gs=document.createElement("script");gs.src="https://accounts.google.com/gsi/client";
+gs.onload=()=>{
+  if(!window.google?.accounts){signInError("Google sign-in did not initialize.");return}
+  google.accounts.id.initialize({client_id:CFG.GOOGLE_CLIENT_ID,callback:r=>login(r.credential),auto_select:false,cancel_on_tap_outside:false,itp_support:true,use_fedcm_for_prompt:true});
+  google.accounts.id.renderButton($("#gbtn"),{type:"standard",theme:"filled_blue",size:"large",text:"signin_with",shape:"pill",width:280});
+  $("#oauthSignIn").hidden=false;
+  $("#signinStatus").textContent="Use the button or choose a Google account.";
+  oauthClient=google.accounts.oauth2.initTokenClient({client_id:CFG.GOOGLE_CLIENT_ID,scope:"openid email profile",callback:async r=>{
+    if(r.error){$("#oauthSignIn").disabled=false;signInError("Google sign-in failed: "+(r.error_description||r.error));return}
+    try{
+      const response=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+r.access_token}});
+      if(!response.ok)throw new Error("Google account details could not be read.");
+      const profile=await response.json();
+      if(String(profile.email||"").toLowerCase()!==CFG.ADMIN_EMAIL.toLowerCase()){signInError("This Google account is not allowed. Sign in with "+CFG.ADMIN_EMAIL+".");return}
+      startSession(r.access_token,"access",{email:profile.email,exp:Math.floor(Date.now()/1000)+(Number(r.expires_in)||3600)});
+    }catch(e){$("#oauthSignIn").disabled=false;signInError(e.message||"Google sign-in failed.");}
+  }});
+  try{google.accounts.id.prompt()}catch(e){}
+};
+gs.onerror=()=>{signInError("Could not load Google sign-in. Check your connection, browser privacy settings, and that this page is allowed to contact accounts.google.com.");};document.head.appendChild(gs);
 $("#out").onclick=()=>{sessionStorage.clear();try{google.accounts.id.disableAutoSelect()}catch(e){}location.reload()};
 /* images shown inside the panel (no Drive / Gmail prompts) */
 const IM={};async function img(id,big){const k=id+big;if(IM[k])return IM[k];const r=await api("img",{id,big:big?1:0});return IM[k]=r.data}
@@ -204,5 +228,5 @@ $("#psave").onclick=async()=>{const a=+$("#pa").value;if(!(a>0)){toast("Enter th
 if(pm.src==="form"){ver[pm.k]={v:f.v,b:f.bill,a:f.amt,d:f.date,nm:f.name,r:f.ref,n:f.note};if(!await saveVer()){$("#psave").disabled=false;return}}else{const old=mpay.find(x=>x.id===pm.k),p=await saveM({...old,...f,id:pm.k||""});if(!p){$("#psave").disabled=false;return}mpay=mpay.filter(x=>x.id!==pm.k&&x.id!==p.id);mpay.push(p);persist()}
 $("#psave").disabled=false;$("#pm").hidden=true;refresh();drawPay();home();toast("Payment saved ✓");if(!$("#iv").hidden&&$("#iv").dataset.n!=="DRAFT")openInv(bills.find(b=>b.no===$("#iv").dataset.n))};
 $("#pdel").onclick=async()=>{if(!confirm(pm.src==="form"?"Reset your changes to this payment?":"Delete this payment record?"))return;if(pm.src==="form"){delete ver[pm.k];if(!await saveVer())return}else{try{await api("delMpay",{id:pm.k})}catch(e){alert("Not deleted: "+e.message);return}mpay=mpay.filter(x=>x.id!==pm.k);persist()}$("#pm").hidden=true;refresh();drawPay();home();if(!$("#iv").hidden&&$("#iv").dataset.n!=="DRAFT")openInv(bills.find(b=>b.no===$("#iv").dataset.n))};
-{const t=sessionStorage.getItem("lc_t"),p=t?jwt(t):{};if(t&&p.exp>Date.now()/1000+60&&p.email===CFG.ADMIN_EMAIL){tok=t;exp=p.exp;enter()}}
+{const t=sessionStorage.getItem("lc_t"),type=sessionStorage.getItem("lc_t_type"),p=t?(type==="id"?jwt(t):{email:CFG.ADMIN_EMAIL,exp:Number(sessionStorage.getItem("lc_t_exp"))||0}):{};if(t&&p.exp>Date.now()/1000+60&&String(p.email||"").toLowerCase()===CFG.ADMIN_EMAIL.toLowerCase()){tok=t;exp=p.exp;enter()}}
 </script><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></body></html>
