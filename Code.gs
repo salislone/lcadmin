@@ -6,7 +6,6 @@
 const ADMIN_EMAIL = "lonesalis4@gmail.com";
 const CLIENT_ID = "317204988789-vsh6i5hpuhkf7cgddthsuqs4tuvtq0g0.apps.googleusercontent.com";
 const SPREADSHEET_PROPERTY = "SPREADSHEET_ID";
-const FORM_PAYMENTS_SHEET_ID = "1z2oh4VZC_JlcGIUp0AI_p6OIsRfTaCous-4kEFL_s8o";
 
 function authorize() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -107,18 +106,6 @@ function rowsAsJson_(sheet, column, label) {
   });
 }
 
-function formPayments_() {
-  const spreadsheet = SpreadsheetApp.openById(FORM_PAYMENTS_SHEET_ID);
-  const sheet = spreadsheet.getSheets().find(candidate => {
-    const width = Math.max(1, candidate.getLastColumn());
-    const headers = candidate.getRange(1, 1, 1, width).getDisplayValues()[0]
-      .map(value => String(value).trim().toLowerCase());
-    return headers.some(value => value.includes("amount")) && headers.some(value => value.includes("bill"));
-  });
-  if (!sheet) throw new Error("Could not find a response tab with Amount and Bill number columns.");
-  return sheet.getDataRange().getDisplayValues();
-}
-
 function yy() {
   return Utilities.formatDate(new Date(), "Asia/Kolkata", "yy");
 }
@@ -152,7 +139,6 @@ function doPost(event) {
         mpay: rowsAsJson_(paymentsSheet, 7, "Payments")
       });
     }
-    if (action === "formPayments") return out({ rows: formPayments_() });
     if (action === "img") {
       if (!request.id) throw new Error("Missing Drive file ID.");
       const file = DriveApp.getFileById(String(request.id));
