@@ -168,7 +168,8 @@ function doPost(event) {
       });
     }
     if (action !== "saveProfile" && action !== "saveVer" &&
-        action !== "saveBill" && action !== "saveMpay" && action !== "delMpay") {
+        action !== "saveBill" && action !== "saveMpay" && action !== "delMpay" &&
+        action !== "saveCatalog") {
       return out({ error: "Unknown action" });
     }
 
@@ -180,6 +181,25 @@ function doPost(event) {
           throw new Error("Invalid profile.");
         }
         profileSheet.getRange("A1").setValue(JSON.stringify(request.profile));
+        return out({ ok: 1 });
+      }
+      if (action === "saveCatalog") {
+        const product = request.product;
+        if (!product || !String(product.id || "").trim() || !String(product.name || "").trim()) {
+          throw new Error("Product article number and name are required.");
+        }
+        const sheet = ensureSheet_(ss, "PublicCatalog",
+          ["Article No", "Category", "Name", "Description", "Color", "Image", "Out of stock"]);
+        const values = sheet.getLastRow() > 1
+          ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues()
+          : [];
+        const index = values.findIndex(row => String(row[0]).trim() === String(product.id).trim());
+        const row = [String(product.id).trim(), String(product.cat || "Other").trim(),
+          String(product.name).trim(), String(product.desc || "").trim(),
+          String(product.color || "#4b2e5a").trim(), String(product.img || "").trim(),
+          product.out ? "Yes" : "No"];
+        if (index >= 0) sheet.getRange(index + 2, 1, 1, 7).setValues([row]);
+        else sheet.appendRow(row);
         return out({ ok: 1 });
       }
       if (action === "saveVer") {
