@@ -111,6 +111,23 @@ function yy() {
   return Utilities.formatDate(new Date(), "Asia/Kolkata", "yy");
 }
 
+function catalogImageFolder_() {
+  const folders = DriveApp.getFoldersByName("Lone Crafts Catalog");
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder("Lone Crafts Catalog");
+}
+
+function uploadCatalogImage_(image) {
+  if (!image || !image.base64) return "";
+  if (!/^image\//i.test(image.type || "")) throw new Error("Only image uploads are allowed.");
+  if (String(image.base64).length > 14000000) throw new Error("Image is too large.");
+  const bytes = Utilities.base64Decode(image.base64);
+  const safeName = (image.name || "catalog-image").replace(/[\\/:*?"<>|]+/g,"-");
+  const blob = Utilities.newBlob(bytes, image.type, safeName);
+  const file = catalogImageFolder_().createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return "https://drive.google.com/thumbnail?id=" + file.getId() + "&sz=w1200";
+}
+
 function doGet() {
   return ContentService.createTextOutput(
     "Lone Crafts admin backend is running. Sign in through the admin panel."
@@ -188,6 +205,7 @@ function doPost(event) {
         if (!product || !String(product.id || "").trim() || !String(product.name || "").trim()) {
           throw new Error("Product article number and name are required.");
         }
+        const uploadedImage = uploadCatalogImage_(request.image);
         const sheet = ensureSheet_(ss, "PublicCatalog",
           ["Article No", "Category", "Name", "Description", "Color", "Image", "Out of stock"]);
         const values = sheet.getLastRow() > 1
@@ -196,7 +214,7 @@ function doPost(event) {
         const index = values.findIndex(row => String(row[0]).trim() === String(product.id).trim());
         const row = [String(product.id).trim(), String(product.cat || "Other").trim(),
           String(product.name).trim(), String(product.desc || "").trim(),
-          String(product.color || "#4b2e5a").trim(), String(product.img || "").trim(),
+          String(product.color || "#4b2e5a").trim(), uploadedImage || String(product.img || "").trim(),
           product.out ? "Yes" : "No"];
         if (index >= 0) sheet.getRange(index + 2, 1, 1, 7).setValues([row]);
         else sheet.appendRow(row);
