@@ -14,6 +14,7 @@ function authorize() {
   ensureSheet_(ss, "Profile");
   ensureSheet_(ss, "Bills", ["Bill No", "Date", "Customer", "Phone", "Total", "Data"]);
   ensureSheet_(ss, "Payments", ["Payment ID", "Date", "Name", "Amount", "Mode", "Bill No", "Data"]);
+  ensureSheet_(ss, "PublicCatalog", ["Article No", "Category", "Name", "Description", "Color", "Image", "Out of stock"]);
   const response = UrlFetchApp.fetch("https://accounts.google.com/.well-known/openid-configuration");
   if (response.getResponseCode() !== 200) throw new Error("Could not verify UrlFetchApp access.");
   DriveApp.getRootFolder().getName();
@@ -120,12 +121,26 @@ function doPost(event) {
   try {
     if (!event || !event.postData || !event.postData.contents) throw new Error("Missing request body.");
     const request = JSON.parse(event.postData.contents);
+    if (request.action === "publicCatalog") {
+      const ss = spreadsheet_();
+      const sheet = ensureSheet_(ss, "PublicCatalog", ["Article No", "Category", "Name", "Description", "Color", "Image", "Out of stock"]);
+      const last = sheet.getLastRow();
+      const catalog = last < 2 ? [] : sheet.getRange(2, 1, last - 1, 7).getDisplayValues()
+        .filter(row => String(row[0]).trim() && String(row[2]).trim())
+        .map(row => ({
+          id: row[0], cat: row[1] || "Other", name: row[2], desc: row[3],
+          color: row[4] || "#4b2e5a", img: row[5],
+          out: /^(yes|true|1|y|out|sold)/i.test(row[6] || "")
+        }));
+      return out({ catalog: catalog });
+    }
     if (!authed(request.key)) return out({ error: "Not allowed" });
 
     const ss = spreadsheet_();
     const profileSheet = ensureSheet_(ss, "Profile");
     const billsSheet = ensureSheet_(ss, "Bills", ["Bill No", "Date", "Customer", "Phone", "Total", "Data"]);
     const paymentsSheet = ensureSheet_(ss, "Payments", ["Payment ID", "Date", "Name", "Amount", "Mode", "Bill No", "Data"]);
+    const catalogSheet = ensureSheet_(ss, "PublicCatalog", ["Article No", "Category", "Name", "Description", "Color", "Image", "Out of stock"]);
     const action = request.action;
 
     if (action === "ping") return out({ ok: 1 });
@@ -136,7 +151,11 @@ function doPost(event) {
         profile: profile ? JSON.parse(profile) : {},
         ver: verifications ? JSON.parse(verifications) : {},
         bills: rowsAsJson_(billsSheet, 6, "Bills"),
-        mpay: rowsAsJson_(paymentsSheet, 7, "Payments")
+        mpay: rowsAsJson_(paymentsSheet, 7, "Payments"),
+        catalog: catalogSheet.getLastRow() < 2 ? [] : catalogSheet.getRange(2, 1, catalogSheet.getLastRow() - 1, 7).getDisplayValues()
+          .filter(row => String(row[0]).trim() && String(row[2]).trim())
+          .map(row => ({ id: row[0], cat: row[1] || "Other", name: row[2], desc: row[3],
+            color: row[4] || "#4b2e5a", img: row[5], out: /^(yes|true|1|y|out|sold)/i.test(row[6] || "") }))
       });
     }
     if (action === "img") {
